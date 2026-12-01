@@ -21,8 +21,13 @@ const OUT_JSON     = path.join(ANIM_DIR, 'animation-library.json');
 const OUT_CSV      = path.join(ANIM_DIR, 'animation-library.csv');
 const OUT_README   = path.join(ANIM_DIR, 'LIBRARY_README.md');
 
-const BEARER       = process.env.MIXAMO_TOKEN || '';
-const CHARACTER_ID = process.env.MIXAMO_CHARACTER || '721c276f-a08a-406a-bcf0-6a9e3c607770';
+// Product lookups need YOUR character ID (MIXAMO_CHARACTER). Without it the
+// token is ignored and only cached data is used.
+const CHARACTER_ID = process.env.MIXAMO_CHARACTER || '';
+if (process.env.MIXAMO_TOKEN && !CHARACTER_ID) {
+  console.warn('MIXAMO_TOKEN is set but MIXAMO_CHARACTER is not — API lookups disabled.');
+}
+const BEARER       = CHARACTER_ID ? (process.env.MIXAMO_TOKEN || '') : '';
 const ENRICH_API   = !!BEARER;
 const CONCURRENCY  = 6;
 const DELAY_MS     = 80;

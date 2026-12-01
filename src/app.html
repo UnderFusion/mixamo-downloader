@@ -259,6 +259,10 @@
 
     /* ── Hidden ─────────────────────────────────────────────── */
     .hidden { display: none !important; }
+    .field-hint { font-size: 11px; color: #8b949e; margin-top: 4px; line-height: 1.35; }
+    .field-hint.ok { color: #3fb950; }
+    .field-hint.err { color: #f85149; }
+    .field-input.invalid { border-color: #f85149; }
   </style>
 </head>
 <body>
@@ -300,7 +304,12 @@
 
         <div class="field-row">
           <div class="field-label">Character ID</div>
-          <input class="field-input" id="characterId" value="721c276f-a08a-406a-bcf0-6a9e3c607770">
+          <input class="field-input" id="characterId" value="" spellcheck="false"
+                 placeholder="Auto-detected from Mixamo">
+          <div class="field-hint" id="characterHint">
+            Open any animation in the Mixamo panel — your character ID is detected automatically.
+            Leave empty to use your account's primary character.
+          </div>
         </div>
 
         <div class="field-row">
@@ -474,38 +483,65 @@
       }
     }
 
-    // Also try to detect character ID from webview
-    webview.addEventListener('did-navigate', async () => {
-      try {
-        const charId = await webview.executeJavaScript(`
-          (function() {
-            try {
-              const state = window.__STORE__?.getState?.();
-              if (state?.characters?.selected?.id) return state.characters.selected.id;
-            } catch(e) {}
-            return '';
-          })()
-        `);
-        if (charId && charId.length > 10) {
-          characterIdInput.value = charId;
-        }
-      } catch (e) {}
+    // ── Character ID ────────────────────────────────────────
+    // Main process watches the Mixamo panel's API requests and reports the
+    // character currently loaded there. Exporting with a character that is
+    // not in your account fails with 404 (issue #1).
+    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const characterHint = document.getElementById('characterHint');
+    let characterManuallyEdited = false;
+
+    function setCharacterHint(text, cls = '') {
+      characterHint.textContent = text;
+      characterHint.className = 'field-hint' + (cls ? ' ' + cls : '');
+    }
+
+    function validateCharacterInput() {
+      const v = characterIdInput.value.trim();
+      const bad = v !== '' && !UUID_RE.test(v);
+      characterIdInput.classList.toggle('invalid', bad);
+      return !bad;
+    }
+
+    function applyDetectedCharacter(id) {
+      if (!id || !UUID_RE.test(id) || isDownloading) return;
+      if (characterManuallyEdited && characterIdInput.value.trim()) return;
+      if (characterIdInput.value.trim().toLowerCase() === id.toLowerCase()) return;
+      characterIdInput.value = id;
+      localStorage.setItem('characterId', id);
+      validateCharacterInput();
+      setCharacterHint('Detected from the character loaded in Mixamo.', 'ok');
+    }
+
+    characterIdInput.value = localStorage.getItem('characterId') || '';
+    validateCharacterInput();
+    characterIdInput.addEventListener('input', () => {
+      characterManuallyEdited = true;
+      if (validateCharacterInput()) localStorage.setItem('characterId', characterIdInput.value.trim());
     });
+    window.api.onCharacterDetected(applyDetectedCharacter);
+    window.api.getCharacterId().then(applyDetectedCharacter);
 
     // ── Folder selection ────────────────────────────────────
     btnFolder.addEventListener('click', async () => {
       const folder = await window.api.selectFolder();
       if (folder) {
         selectedFolder = folder;
-        // Show just the last folder name
-        const parts = folder.replace(/\\/g, '/').split('/');
         outputDirInput.value = folder;
+        localStorage.setItem('outputDir', folder);
       }
     });
 
-    btnOpenFolder.addEventListener('click', () => {
+    if (localStorage.getItem('outputDir')) {
+      selectedFolder = localStorage.getItem('outputDir');
+      outputDirInput.value = selectedFolder;
+    }
+
+    btnOpenFolder.addEventListener('click', async () => {
       const dir = selectedFolder || outputDirInput.value;
-      if (dir) window.api.openFolder(dir);
+      if (!dir) return;
+      const err = await window.api.openFolder(dir);
+      if (err) addLog(err, 'skip');
     });
 
     // ── Download ────────────────────────────────────────────
@@ -540,24 +576,52 @@
       btnRefreshList.textContent = '✓ List will be refreshed';
     });
 
-    btnDownloadGifs.addEventListener('click', async () => {
-      if (!currentToken) { addLog('No token!', 'err'); return; }
+    // Single place that toggles buttons for running / idle state.
+    // Stop only requests abort — the UI is restored when the job promise resolves,
+    // so a new run can never start while the old loop is still finishing.
+    function setRunningUI(running) {
+      isDownloading = running;
+      btnDownload.classList.toggle('hidden', running);
+      btnRefreshList.classList.toggle('hidden', running);
+      btnDownloadGifs.classList.toggle('hidden', running || !currentToken);
+      btnStop.classList.toggle('hidden', !running);
+      btnStop.disabled = false;
+      btnStop.textContent = 'Stop';
+      btnDownload.disabled = !currentToken;
+      btnRefreshList.disabled = !currentToken;
+      characterIdInput.disabled = running;
+      btnFolder.disabled = running;
+      if (running) {
+        progressBarBg.classList.remove('hidden');
+        statsGrid.classList.remove('hidden');
+        btnOpenFolder.classList.remove('hidden');
+        progressBarFill.style.width = '0%';
+      }
+    }
 
-      isDownloading = true;
-      btnDownload.classList.add('hidden');
-      btnRefreshList.classList.add('hidden');
-      btnDownloadGifs.classList.add('hidden');
-      btnStop.classList.remove('hidden');
-      progressBarBg.classList.remove('hidden');
-      statsGrid.classList.remove('hidden');
-      btnOpenFolder.classList.remove('hidden');
-      logArea.innerHTML = '';
-
+    function resetStats() {
       stats.downloaded = 0; stats.failed = 0; stats.skipped = 0; stats.exists = 0; stats.total = 0;
       updateStats();
+    }
+
+    function readCharacterId() {
+      if (!validateCharacterInput()) {
+        addLog('Character ID is not a valid UUID — fix it or leave it empty for auto-detection.', 'err');
+        return null;
+      }
+      return characterIdInput.value.trim();
+    }
+
+    btnDownloadGifs.addEventListener('click', async () => {
+      if (!currentToken) { addLog('No token — please log in to Mixamo!', 'err'); return; }
+      const characterId = readCharacterId();
+      if (characterId === null) return;
+
+      logArea.innerHTML = '';
+      resetStats();
+      setRunningUI(true);
 
       const outputDir = selectedFolder || outputDirInput.value;
-      const characterId = characterIdInput.value.trim();
       addLog('Downloading / fixing GIFs...', 'info');
       addLog('Packs: fetching individual thumbnails per animation', 'info');
       statusDot.className = 'dot working';
@@ -566,70 +630,39 @@
       const rigBones = getRigBones();
       const result = await window.api.downloadGifs({ token: currentToken, characterId, outputDir, rigBones });
 
-      isDownloading = false;
-      btnDownload.classList.remove('hidden');
-      btnRefreshList.classList.remove('hidden');
-      btnDownloadGifs.classList.remove('hidden');
-      btnStop.classList.add('hidden');
+      setRunningUI(false);
       statusDot.className = 'dot ok';
 
       if (result.ok) {
         const s = result.stats;
-        addLog(`=== GIFs done === Downloaded: ${s.downloaded}, Skipped: ${s.skipped}, Errors: ${s.failed}`, 'ok');
-        statusText.textContent = 'GIFs done!';
+        addLog(`=== GIFs ${result.aborted ? 'stopped' : 'done'} === Downloaded: ${s.downloaded}, Skipped: ${s.skipped}, Errors: ${s.failed}`, 'ok');
+        statusText.textContent = result.aborted ? 'Stopped' : 'GIFs done!';
       } else {
         addLog(`Error: ${result.error}`, 'err');
         statusText.textContent = 'Error!';
       }
     });
 
-    // Handle gif-progress events
-    window.api.onProgress((data) => {
-      if (data.type === 'gif-progress') {
-        const pct = data.total > 0 ? (data.done / data.total * 100).toFixed(1) : 0;
-        progressBarFill.style.width = pct + '%';
-        statDownloaded.textContent = data.downloaded;
-        statFailed.textContent = data.failed;
-        statExists.textContent = data.skipped;
-        statTotal.textContent = data.total;
-      }
-    });
-
     btnDownload.addEventListener('click', async () => {
-      if (!currentToken) {
-        addLog('No token — please log in to Mixamo!', 'err');
-        return;
-      }
+      if (!currentToken) { addLog('No token — please log in to Mixamo!', 'err'); return; }
+      const characterId = readCharacterId();
+      if (characterId === null) return;
 
-      isDownloading = true;
-      btnDownload.classList.add('hidden');
-      btnRefreshList.classList.add('hidden');
-      btnStop.classList.remove('hidden');
-      progressBarBg.classList.remove('hidden');
-      statsGrid.classList.remove('hidden');
-      btnOpenFolder.classList.remove('hidden');
-
-      // Reset stats
-      stats.downloaded = 0;
-      stats.failed = 0;
-      stats.skipped = 0;
-      stats.exists = 0;
-      stats.total = 0;
-      updateStats();
       logArea.innerHTML = '';
+      resetStats();
+      setRunningUI(true);
 
       const outputDir = selectedFolder || outputDirInput.value;
-      const characterId = characterIdInput.value.trim();
+      const rigBones = getRigBones();
 
       addLog('Starting download...', 'info');
-      addLog(`Character: ${characterId}`, 'info');
+      addLog(`Character: ${characterId || '(auto — primary character)'}`, 'info');
       addLog(`Folder: ${outputDir}`, 'info');
+      addLog(`Rig: ${rigBonesInput.options[rigBonesInput.selectedIndex]?.text || rigBones + ' bones'}`, 'info');
 
       statusDot.className = 'dot working';
       statusText.textContent = 'Downloading...';
 
-      const rigBones = getRigBones();
-      addLog(`Rig: ${rigBonesInput.options[rigBonesInput.selectedIndex]?.text || rigBones + ' bones'}`, 'info');
       const result = await window.api.startDownload({
         token: currentToken,
         characterId,
@@ -640,37 +673,46 @@
       forceRefreshNext = false;
       btnRefreshList.textContent = '↻ Refresh animation list';
 
-      isDownloading = false;
-      btnDownload.classList.remove('hidden');
-      btnRefreshList.classList.remove('hidden');
-      btnStop.classList.add('hidden');
-      btnDownload.disabled = false;
-      btnRefreshList.disabled = false;
-
+      setRunningUI(false);
       statusDot.className = 'dot ok';
 
       if (result.ok) {
-        addLog('=== DONE ===', 'ok');
-        statusText.textContent = 'Done!';
+        const s = result.stats;
+        addLog(`=== ${result.aborted ? 'STOPPED' : 'DONE'} === Downloaded: ${s.downloaded}, Already existed: ${s.exists}, Errors: ${s.failed}`, 'ok');
+        statusText.textContent = result.aborted ? 'Stopped' : 'Done!';
       } else {
         addLog('Error: ' + result.error, 'err');
+        statusDot.className = 'dot';
         statusText.textContent = 'Error';
       }
     });
 
     btnStop.addEventListener('click', async () => {
+      btnStop.disabled = true;
+      btnStop.textContent = 'Stopping…';
+      statusText.textContent = 'Stopping...';
+      addLog('Stop requested — finishing current item...', 'skip');
       await window.api.stopDownload();
-      addLog('Stopped by user.', 'skip');
-      btnStop.classList.add('hidden');
-      btnDownload.classList.remove('hidden');
-      isDownloading = false;
-      statusDot.className = 'dot ok';
-      statusText.textContent = 'Stopped';
     });
 
     // ── Progress from main process ──────────────────────────
     window.api.onProgress((data) => {
       switch (data.type) {
+        case 'gif-progress': {
+          const pct = data.total > 0 ? (data.done / data.total * 100) : 0;
+          progressBarFill.style.width = pct.toFixed(1) + '%';
+          stats.downloaded = data.downloaded;
+          stats.failed = data.failed;
+          stats.exists = data.skipped;
+          stats.total = data.total;
+          updateStats();
+          break;
+        }
+
+        case 'character':
+          applyDetectedCharacter(data.characterId);
+          break;
+
         case 'log':
           addLog(data.message, 'info');
           break;
