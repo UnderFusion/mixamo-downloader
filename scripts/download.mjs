@@ -9,7 +9,8 @@
  *   1. Log into mixamo.com in your browser
  *   2. Open DevTools (F12) > Console
  *   3. Type: localStorage.access_token  (and copy the result)
- *   4. Run: node download.mjs <YOUR_TOKEN>
+ *   4. Set MIXAMO_CHARACTER=<your character UUID>
+ *   5. Run: node download.mjs <YOUR_TOKEN>
  *        or: node download.mjs  (will prompt for token)
  */
 
@@ -22,7 +23,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ANIMATIONS_DIR = path.join(__dirname, '..', 'Animations');
 
 // ── Config ──────────────────────────────────────────────────────────
-const CHARACTER_ID = '721c276f-a08a-406a-bcf0-6a9e3c607770';
+// Your own Mixamo character ID (UUID). Find it in DevTools > Network: any request
+// to /api/v1/products/...?character_id=<uuid> after opening an animation.
+const CHARACTER_ID = (process.env.MIXAMO_CHARACTER || '').trim();
 const PAGE_LIMIT = 96;
 const POLL_INTERVAL_MS = 2000;
 const MAX_POLL_ATTEMPTS = 60; // 2 min max wait per animation
@@ -185,6 +188,11 @@ async function getAllAnimations(bearer) {
 
 async function main() {
   console.log('=== Mixamo Batch Downloader (FBX) ===\n');
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(CHARACTER_ID)) {
+    console.error('Set MIXAMO_CHARACTER to your own Mixamo character ID (UUID).');
+    console.error('Exports with a character that is not in your account fail with 404.');
+    process.exit(1);
+  }
   console.log(`Character ID: ${CHARACTER_ID}`);
   console.log(`Output dir:   ${ANIMATIONS_DIR}\n`);
 
