@@ -2,7 +2,7 @@
 
 An Electron desktop app for batch-downloading all your Mixamo animations (FBX) and animated GIF previews, with a built-in Mixamo browser for easy login.
 
-![Mixamo Downloader](https://img.shields.io/badge/Electron-Desktop-blue) ![Node.js](https://img.shields.io/badge/Node.js-20%2B-green) ![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey) ![Release](https://img.shields.io/badge/Release-v1.0.0-blue) ![License](https://img.shields.io/badge/License-MIT-yellow)
+![Mixamo Downloader](https://img.shields.io/badge/Electron-Desktop-blue) ![Node.js](https://img.shields.io/badge/Node.js-20%2B-green) ![Platform](https://img.shields.io/badge/Platform-Windows-lightgrey) ![Release](https://img.shields.io/badge/Release-v1.1.0-blue) ![License](https://img.shields.io/badge/License-MIT-yellow)
 
 ![Mixamo Downloader screenshot](docs/screenshot.png)
 
@@ -88,12 +88,21 @@ npm start
 Or double-click `start.bat`.
 
 1. **Log in** — the app opens Mixamo in the left panel. Log in with your Adobe account. The status dot turns green when the token is detected.
-2. **Select your rig** — pick the **Rig type** that matches the character loaded in Mixamo (e.g. *Standard Skeleton (65)* for a full rig with fingers, *No Fingers (25)* for a simplified one). Animations are saved into the matching `rig_{N}/` folder. Choose **Custom…** to enter any bone count manually.
-3. **Select output folder** — click `...` next to the output field to choose where to save animations.
-4. **Download** — click **Download all animations**. The app will fetch the animation list and download every FBX + GIF.
-5. **Fix GIFs** — if you already have FBX files, click **Download / Fix GIFs** to (re-)download all GIF previews without touching the FBX files.
+2. **Pick your character** — in the Mixamo panel, click any animation so it plays on your character. The app reads the **Character ID** from Mixamo's own requests and fills it in automatically. If the field stays empty, the app falls back to your account's primary character. You can also paste an ID manually.
+3. **Select your rig** — pick the **Rig type** that matches the character loaded in Mixamo (e.g. *Standard Skeleton (65)* for a full rig with fingers, *No Fingers (25)* for a simplified one). Animations are saved into the matching `rig_{N}/` folder. Choose **Custom…** to enter any bone count manually.
+4. **Select output folder** — click `...` next to the output field to choose where to save animations.
+5. **Download** — click **Download all animations**. The app will fetch the animation list and download every FBX + GIF.
+6. **Fix GIFs** — if you already have FBX files, click **Download / Fix GIFs** to (re-)download all GIF previews without touching the FBX files.
 
 > **Tip:** To collect the same animations for multiple rigs, load a different character in Mixamo, change the **Rig type** dropdown to match, and run the download again. The app downloads into a separate `rig_{N}/` folder each time — nothing is overwritten.
+
+### Troubleshooting
+
+**`Export failed: 404` on every animation.** The Character ID does not belong to your Mixamo account. Mixamo only exports onto characters in your own account. Click any animation in the Mixamo panel so the ID is re-detected, or clear the field, then start again. After 3 such failures the app stops and tells you this, instead of failing on all ~2500 items.
+
+**`Mixamo rejected the login token (401/403)`.** Your Adobe session expired. Reload the Mixamo panel, log in again and restart. Files you already downloaded are skipped.
+
+**The download stopped after many errors in a row.** If 25 items fail in a row, the app stops (Mixamo is usually down or rate-limiting). Check `download.log` next to the app and run again later. Finished files are kept.
 
 ### Refresh animation list
 
@@ -110,7 +119,7 @@ These scripts can be run independently from the command line:
 ```bash
 node scripts/generate-library.mjs [output_dir]
 # With API enrichment (fps, loop info):
-set MIXAMO_TOKEN=<your_bearer_token> && node scripts/generate-library.mjs [output_dir]
+set MIXAMO_TOKEN=<your_bearer_token> && set MIXAMO_CHARACTER=<your_character_id> && node scripts/generate-library.mjs [output_dir]
 ```
 
 ### Download GIFs only
@@ -118,7 +127,7 @@ set MIXAMO_TOKEN=<your_bearer_token> && node scripts/generate-library.mjs [outpu
 ```bash
 node scripts/download-gifs.mjs [output_dir]
 # With pack GIFs (requires token):
-set MIXAMO_TOKEN=<your_bearer_token> && node scripts/download-gifs.mjs [output_dir]
+set MIXAMO_TOKEN=<your_bearer_token> && set MIXAMO_CHARACTER=<your_character_id> && node scripts/download-gifs.mjs [output_dir]
 ```
 
 ### Reorganize flat folder into packs

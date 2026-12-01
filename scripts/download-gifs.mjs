@@ -22,8 +22,13 @@ const OUTPUT_DIR   = path.join(ANIM_DIR, '_GIF');
 const DELAY_MS     = 50;
 const CONCURRENCY  = 8;
 
-const BEARER       = process.env.MIXAMO_TOKEN || '';
-const CHARACTER_ID = process.env.MIXAMO_CHARACTER || '721c276f-a08a-406a-bcf0-6a9e3c607770';
+// Product lookups need YOUR character ID (MIXAMO_CHARACTER). Without it the
+// token is ignored and only cached data is used.
+const CHARACTER_ID = process.env.MIXAMO_CHARACTER || '';
+if (process.env.MIXAMO_TOKEN && !CHARACTER_ID) {
+  console.warn('MIXAMO_TOKEN is set but MIXAMO_CHARACTER is not — API lookups disabled.');
+}
+const BEARER       = CHARACTER_ID ? (process.env.MIXAMO_TOKEN || '') : '';
 
 function sanitize(name) {
   return name.replace(/[<>:"/\\|?*]+/g, '_').replace(/\s+/g, ' ').trim();
