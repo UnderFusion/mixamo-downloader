@@ -5,7 +5,7 @@
 | Location | Responsibility |
 | --- | --- |
 | `main.js`, `src/preload.js` | Window lifecycle, session policy, character detection and the trusted IPC bridge |
-| `src/app.html`, `src/app.css`, `src/renderer.js`, `src/about.js` | Desktop layout, sign-in state, progress and About dialog |
+| `src/app.html`, `src/app.css`, `src/scrollbars.css`, `src/renderer.js`, `src/about.js` | Desktop layout, shared scrollbar styling, sign-in state, progress and About dialog |
 | `src/jobs.js`, `src/job-worker.js` | One worker per batch, cancellation and exit handling |
 | `src/downloader.js`, `src/network.js` | FBX and GIF jobs, API requests, polling, retries and streamed files |
 | `src/catalog.js`, `src/layout.js` | Catalog validation, paths, pack identity and migration |

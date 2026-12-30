@@ -5,7 +5,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/UnderFusion/mixamo-downloader/releases/download/v1.2.0/Mixamo-Downloader-Setup-1.2.0.exe">Download for Windows x64 · v1.2.0</a></strong>
+  <strong><a href="https://github.com/UnderFusion/mixamo-downloader/releases/download/v1.2.1/Mixamo-Downloader-Setup-1.2.1.exe">Download for Windows x64 · v1.2.1</a></strong>
   &nbsp; · &nbsp; <a href="https://github.com/UnderFusion/mixamo-downloader/releases/latest">Latest release</a>
   &nbsp; · &nbsp; <a href="#run-from-source">Run from source</a>
 </p>
@@ -19,7 +19,7 @@
 Run the Windows installer and launch **Mixamo Downloader**. It includes everything you need to run the app. You’ll need a Mixamo account to download animations.
 
 > [!NOTE]
-> The v1.2.0 installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/UnderFusion/mixamo-downloader/releases/tag/v1.2.0) include a SHA-256 checksum for the installer.
+> The v1.2.1 installer is unsigned. Windows may show an unknown publisher warning. The [release notes](https://github.com/UnderFusion/mixamo-downloader/releases/tag/v1.2.1) include a SHA-256 checksum for the installer.
 
 1. **Sign in** to Mixamo in the left panel. Choose your character and open an animation. Check the detected **Character ID** or leave it blank to use your primary character.
 2. **Match the rig.** Set **Rig type** to the character’s bone count. Choose 65, 49, 41, 25 or a custom value. This setting organizes files. To change the skeleton, switch characters in Mixamo.

@@ -1,10 +1,12 @@
-const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, screen, session, shell } = require('electron');
 const path = require('path');
 const fs = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
 const { createJobs } = require('./src/jobs');
 const { createUpdates, RELEASES_URL } = require('./src/updates');
-const page = path.join(__dirname, 'src', 'app.html');
+// Chromium uppercases Windows drive letters even when Nexus starts us from a lowercase path.
+const page = path.join(__dirname, 'src', 'app.html').replace(/^[a-z]:/, drive => drive.toUpperCase());
+const pageURL = pathToFileURL(page).href;
 const jobs = createJobs(data => send('download-progress', data));
 
 let mainWindow;
@@ -59,6 +61,19 @@ function watchCharacterRequests() {
   });
 }
 
+function initialBounds() {
+  const { workArea } = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+  const width = Math.min(1600, workArea.width);
+  const height = Math.min(1000, workArea.height);
+  return {
+    x: workArea.x + Math.floor((workArea.width - width) / 2),
+    y: workArea.y + Math.floor((workArea.height - height) / 2),
+    width, height,
+    minWidth: Math.min(820, width),
+    minHeight: Math.min(610, height),
+  };
+}
+
 async function launch() {
   const installed = app.isPackaged && process.platform === 'win32';
   updates = createUpdates({
@@ -66,11 +81,9 @@ async function launch() {
     busy: jobs.busy, notify: state => send('update-state', state),
   });
   watchCharacterRequests();
+  const scrollbars = await fs.readFile(path.join(__dirname, 'src', 'scrollbars.css'), 'utf8');
   mainWindow = new BrowserWindow({
-    width: 1300,
-    height: 900,
-    minWidth: 820,
-    minHeight: 610,
+    ...initialBounds(),
     autoHideMenuBar: true,
     backgroundColor: '#0d1117',
     title: 'Mixamo Downloader',
@@ -93,6 +106,12 @@ async function launch() {
     }
     delete prefs.preload;
     Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true });
+  });
+  contents.on('did-attach-webview', (_event, guest) => {
+    guest.on('dom-ready', () => {
+      if (!guest.getURL().startsWith('https://www.mixamo.com/')) return;
+      guest.insertCSS(scrollbars).catch(() => { /* The guest may have navigated away. */ });
+    });
   });
   mainWindow.on('close', event => {
     if (!jobs.busy()) return;
@@ -138,7 +157,7 @@ app.on('window-all-closed', () => app.quit());
 function handle(channel, action) {
   ipcMain.handle(channel, (event, ...args) => {
     if (event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame ||
-        event.senderFrame.url !== pathToFileURL(page).href) throw new Error('Untrusted app frame.');
+        event.senderFrame.url !== pageURL) throw new Error('Untrusted app frame.');
     return action(...args);
   });
 }
