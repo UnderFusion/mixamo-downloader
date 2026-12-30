@@ -3,273 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'sha256-XNfYdUW7S7AWSxlvq47SGsGIxvvzKwvUGdsFQQ/zXf4='; img-src 'self' data:; font-src 'self' file:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-src https://www.mixamo.com https://*.mixamo.com https://*.adobe.com https://*.adobelogin.com https://*.adobe.io https://*.behance.net https://*.google.com https://*.googleusercontent.com https://*.apple.com https://*.facebook.com https://*.live.com https://*.microsoftonline.com https://*.microsoft.com">
+  <!-- The style hash permits the built-in Electron webview stylesheet. -->
   <title>Mixamo Downloader</title>
-  <style>
-    * { margin: 0; padding: 0; box-sizing: border-box; }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-      background: #0d1117;
-      color: #e6edf3;
-      height: 100vh;
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-    }
-
-    /* ── Top bar ─────────────────────────────────────────────── */
-    .topbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 8px 14px;
-      background: #161b22;
-      border-bottom: 1px solid #30363d;
-      flex-shrink: 0;
-    }
-    .topbar-title {
-      font-weight: 700;
-      font-size: 0.95em;
-      color: #58a6ff;
-    }
-    .topbar-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      font-size: 0.8em;
-    }
-    .dot {
-      width: 8px; height: 8px;
-      border-radius: 50%;
-      background: #f85149;
-    }
-    .dot.ok { background: #3fb950; }
-    .dot.working { background: #d29922; animation: pulse 1s infinite; }
-    @keyframes pulse { 50% { opacity: 0.4; } }
-
-    /* ── Main area: webview + sidebar ────────────────────────── */
-    .main {
-      display: flex;
-      flex: 1;
-      min-height: 0;
-    }
-
-    .browser-panel {
-      flex: 1;
-      display: flex;
-      flex-direction: column;
-      min-width: 0;
-    }
-
-    .browser-bar {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      padding: 6px 10px;
-      background: #0d1117;
-      border-bottom: 1px solid #30363d;
-      flex-shrink: 0;
-    }
-    .browser-bar .url {
-      flex: 1;
-      background: #161b22;
-      border: 1px solid #30363d;
-      border-radius: 4px;
-      padding: 4px 10px;
-      color: #8b949e;
-      font-size: 0.8em;
-      font-family: monospace;
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .nav-btn {
-      background: #21262d;
-      border: 1px solid #30363d;
-      color: #8b949e;
-      border-radius: 4px;
-      padding: 4px 8px;
-      cursor: pointer;
-      font-size: 0.8em;
-    }
-    .nav-btn:hover { background: #30363d; color: #e6edf3; }
-
-    webview {
-      flex: 1;
-      border: none;
-    }
-
-    /* ── Sidebar panel ───────────────────────────────────────── */
-    .sidebar {
-      width: 320px;
-      background: #161b22;
-      border-left: 1px solid #30363d;
-      display: flex;
-      flex-direction: column;
-      flex-shrink: 0;
-      overflow-y: auto;
-    }
-
-    .panel-section {
-      padding: 14px;
-      border-bottom: 1px solid #21262d;
-    }
-    .panel-section:last-child { border-bottom: none; }
-
-    .panel-title {
-      font-size: 0.75em;
-      text-transform: uppercase;
-      letter-spacing: 0.5px;
-      color: #8b949e;
-      margin-bottom: 10px;
-      font-weight: 600;
-    }
-
-    .field-row {
-      margin-bottom: 10px;
-    }
-    .field-label {
-      font-size: 0.8em;
-      color: #8b949e;
-      margin-bottom: 4px;
-    }
-    .field-input {
-      width: 100%;
-      background: #0d1117;
-      border: 1px solid #30363d;
-      border-radius: 4px;
-      padding: 6px 10px;
-      color: #e6edf3;
-      font-family: monospace;
-      font-size: 0.8em;
-    }
-    .field-input:focus {
-      outline: none;
-      border-color: #58a6ff;
-    }
-
-    .folder-row {
-      display: flex;
-      gap: 6px;
-    }
-    .folder-row .field-input {
-      flex: 1;
-      min-width: 0;
-    }
-
-    .btn {
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 6px;
-      width: 100%;
-      padding: 10px 16px;
-      border: none;
-      border-radius: 6px;
-      font-size: 0.9em;
-      font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s;
-    }
-    .btn-primary {
-      background: #238636;
-      color: #fff;
-    }
-    .btn-primary:hover { background: #2ea043; }
-    .btn-primary:disabled {
-      background: #21262d;
-      color: #484f58;
-      cursor: not-allowed;
-    }
-    .btn-danger {
-      background: #da3633;
-      color: #fff;
-    }
-    .btn-danger:hover { background: #f85149; }
-    .btn-secondary {
-      background: #21262d;
-      color: #e6edf3;
-      border: 1px solid #30363d;
-    }
-    .btn-secondary:hover { background: #30363d; }
-    .btn-sm {
-      padding: 6px 10px;
-      font-size: 0.8em;
-      width: auto;
-    }
-
-    /* ── Progress ──────────────────────────────────────────── */
-    .progress-bar-bg {
-      width: 100%;
-      height: 6px;
-      background: #21262d;
-      border-radius: 3px;
-      margin: 10px 0;
-      overflow: hidden;
-    }
-    .progress-bar-fill {
-      height: 100%;
-      background: #238636;
-      border-radius: 3px;
-      transition: width 0.3s;
-      width: 0%;
-    }
-
-    .stats-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 6px;
-      margin-top: 8px;
-    }
-    .stat-item {
-      background: #0d1117;
-      border-radius: 4px;
-      padding: 8px 10px;
-      text-align: center;
-    }
-    .stat-value {
-      font-size: 1.2em;
-      font-weight: 700;
-      color: #e6edf3;
-    }
-    .stat-label {
-      font-size: 0.7em;
-      color: #8b949e;
-      margin-top: 2px;
-    }
-
-    /* ── Log ───────────────────────────────────────────────── */
-    .log-area {
-      flex: 1;
-      min-height: 100px;
-      max-height: 250px;
-      overflow-y: auto;
-      background: #0d1117;
-      border-radius: 4px;
-      padding: 8px;
-      font-family: 'Cascadia Code', 'Fira Code', monospace;
-      font-size: 0.72em;
-      line-height: 1.6;
-      color: #8b949e;
-    }
-    .log-line.ok { color: #3fb950; }
-    .log-line.err { color: #f85149; }
-    .log-line.skip { color: #d29922; }
-    .log-line.info { color: #58a6ff; }
-
-    /* ── Hidden ─────────────────────────────────────────────── */
-    .hidden { display: none !important; }
-    .field-hint { font-size: 11px; color: #8b949e; margin-top: 4px; line-height: 1.35; }
-    .field-hint.ok { color: #3fb950; }
-    .field-hint.err { color: #f85149; }
-    .field-input.invalid { border-color: #f85149; }
-  </style>
+  <link rel="stylesheet" href="app.css">
 </head>
 <body>
 
   <!-- Top bar -->
   <div class="topbar">
     <span class="topbar-title">Mixamo Downloader</span>
+    <button id="aboutButton" aria-haspopup="dialog">About &amp; updates</button>
     <div class="topbar-status">
       <div class="dot" id="statusDot"></div>
       <span id="statusText">Not logged in</span>
@@ -291,7 +35,6 @@
         id="mixamo"
         src="https://www.mixamo.com/"
         partition="persist:mixamo"
-        style="flex:1;"
         allowpopups
       ></webview>
     </div>
@@ -314,14 +57,15 @@
 
         <div class="field-row">
           <div class="field-label">Rig type</div>
-          <select class="field-input" id="rigBones" style="flex:1">
+          <select class="field-input" id="rigBones">
             <option value="65">Standard Skeleton (65)</option>
             <option value="49">3 Chain Fingers (49)</option>
             <option value="41">2 Chain Fingers (41)</option>
             <option value="25">No Fingers (25)</option>
             <option value="custom">Custom...</option>
           </select>
-          <input id="rigBonesCustom" type="number" min="1" value="65" style="width:64px;display:none;margin-left:6px" title="Custom bone count">
+          <input id="rigBonesCustom" class="field-input rig-custom-input hidden" type="number"
+                 min="1" max="999" step="1" value="65" title="Custom bone count (1-999)">
         </div>
 
         <div class="field-row">
@@ -334,7 +78,7 @@
 
         <div class="field-row">
           <div class="field-label">Format</div>
-          <input class="field-input" value="FBX 7.0 / 30 FPS" readonly style="color:#8b949e;">
+          <input class="field-input field-readonly" value="FBX 7.0 / 30 FPS" readonly>
         </div>
       </div>
 
@@ -344,13 +88,13 @@
         <button class="btn btn-primary" id="btnDownload" disabled>
           Download all animations
         </button>
-        <button class="btn btn-secondary" id="btnRefreshList" disabled style="margin-top:6px;">
+        <button class="btn btn-secondary" id="btnRefreshList" disabled>
           &#8635; Refresh animation list
         </button>
         <button class="btn btn-danger hidden" id="btnStop">
           Stop
         </button>
-        <button class="btn btn-secondary hidden" id="btnDownloadGifs" style="margin-top:6px;background:#6c3f9e;">
+        <button class="btn btn-secondary hidden" id="btnDownloadGifs">
           &#9654; Download / Fix GIFs
         </button>
 
@@ -372,21 +116,21 @@
             <div class="stat-label">Already exists</div>
           </div>
           <div class="stat-item">
-            <div class="stat-value" id="statSkipped">0</div>
+            <div class="stat-value" id="statPacks">0</div>
             <div class="stat-label">Packs</div>
           </div>
-          <div class="stat-item" style="grid-column:1/-1;">
+          <div class="stat-item stat-item-total">
             <div class="stat-value" id="statTotal">0</div>
             <div class="stat-label">Total</div>
           </div>
         </div>
 
-        <button class="btn btn-secondary hidden" id="btnOpenFolder" style="margin-top:8px;">
+        <button class="btn btn-secondary hidden" id="btnOpenFolder">
           Open folder
         </button>
       </div>
 
-      <div class="panel-section" style="flex:1; display:flex; flex-direction:column;">
+      <div class="panel-section panel-section-log">
         <div class="panel-title">Activity Log</div>
         <div class="log-area" id="logArea"></div>
       </div>
@@ -394,386 +138,20 @@
     </div>
   </div>
 
-  <script>
-    const webview = document.getElementById('mixamo');
-    const urlBar = document.getElementById('urlBar');
-    const statusDot = document.getElementById('statusDot');
-    const statusText = document.getElementById('statusText');
-    const btnDownload = document.getElementById('btnDownload');
-    const btnRefreshList = document.getElementById('btnRefreshList');
-    const btnStop = document.getElementById('btnStop');
-    const btnDownloadGifs = document.getElementById('btnDownloadGifs');
-    const btnFolder = document.getElementById('btnFolder');
-    const btnOpenFolder = document.getElementById('btnOpenFolder');
-    const btnBack = document.getElementById('btnBack');
-    const btnForward = document.getElementById('btnForward');
-    const btnRefresh = document.getElementById('btnRefresh');
-    const outputDirInput = document.getElementById('outputDir');
-    const characterIdInput = document.getElementById('characterId');
-    const rigBonesInput      = document.getElementById('rigBones');
-    const rigBonesCustomInput = document.getElementById('rigBonesCustom');
-    rigBonesInput.addEventListener('change', () => {
-      rigBonesCustomInput.style.display = rigBonesInput.value === 'custom' ? 'inline-block' : 'none';
-    });
-    function getRigBones() {
-      return rigBonesInput.value === 'custom'
-        ? (parseInt(rigBonesCustomInput.value, 10) || 65)
-        : parseInt(rigBonesInput.value, 10);
-    }
-    const progressBarBg = document.getElementById('progressBarBg');
-    const progressBarFill = document.getElementById('progressBarFill');
-    const statsGrid = document.getElementById('statsGrid');
-    const logArea = document.getElementById('logArea');
-
-    let currentToken = null;
-    let isDownloading = false;
-    let selectedFolder = null;
-
-    // ── Navigation ──────────────────────────────────────────
-    btnBack.addEventListener('click', () => webview.goBack());
-    btnForward.addEventListener('click', () => webview.goForward());
-    btnRefresh.addEventListener('click', () => webview.reload());
-
-    webview.addEventListener('did-navigate', (e) => {
-      urlBar.textContent = e.url;
-    });
-    webview.addEventListener('did-navigate-in-page', (e) => {
-      urlBar.textContent = e.url;
-    });
-
-    // ── Token detection ─────────────────────────────────────
-    let tokenCheckInterval = null;
-
-    webview.addEventListener('dom-ready', () => {
-      startTokenPolling();
-    });
-
-    function startTokenPolling() {
-      if (tokenCheckInterval) clearInterval(tokenCheckInterval);
-      tokenCheckInterval = setInterval(checkForToken, 3000);
-      checkForToken(); // check immediately
-    }
-
-    async function checkForToken() {
-      try {
-        const token = await webview.executeJavaScript(
-          'localStorage.getItem("access_token") || ""'
-        );
-        if (token && token.length > 20) {
-          currentToken = token;
-          statusDot.className = 'dot ok';
-          statusText.textContent = 'Logged in';
-          if (!isDownloading) {
-            btnDownload.disabled = false;
-            btnRefreshList.disabled = false;
-            btnDownloadGifs.classList.remove('hidden');
-          }
-        } else {
-          currentToken = null;
-          statusDot.className = 'dot';
-          statusText.textContent = 'Not logged in';
-          if (!isDownloading) {
-            btnDownload.disabled = true;
-            btnRefreshList.disabled = true;
-            btnDownloadGifs.classList.add('hidden');
-          }
-        }
-      } catch (e) {
-        // webview not ready yet
-      }
-    }
-
-    // ── Character ID ────────────────────────────────────────
-    // Main process watches the Mixamo panel's API requests and reports the
-    // character currently loaded there. Exporting with a character that is
-    // not in your account fails with 404 (issue #1).
-    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-    const characterHint = document.getElementById('characterHint');
-    let characterManuallyEdited = false;
-
-    function setCharacterHint(text, cls = '') {
-      characterHint.textContent = text;
-      characterHint.className = 'field-hint' + (cls ? ' ' + cls : '');
-    }
-
-    function validateCharacterInput() {
-      const v = characterIdInput.value.trim();
-      const bad = v !== '' && !UUID_RE.test(v);
-      characterIdInput.classList.toggle('invalid', bad);
-      return !bad;
-    }
-
-    function applyDetectedCharacter(id) {
-      if (!id || !UUID_RE.test(id) || isDownloading) return;
-      if (characterManuallyEdited && characterIdInput.value.trim()) return;
-      if (characterIdInput.value.trim().toLowerCase() === id.toLowerCase()) return;
-      characterIdInput.value = id;
-      localStorage.setItem('characterId', id);
-      validateCharacterInput();
-      setCharacterHint('Detected from the character loaded in Mixamo.', 'ok');
-    }
-
-    characterIdInput.value = localStorage.getItem('characterId') || '';
-    validateCharacterInput();
-    characterIdInput.addEventListener('input', () => {
-      characterManuallyEdited = true;
-      if (validateCharacterInput()) localStorage.setItem('characterId', characterIdInput.value.trim());
-    });
-    window.api.onCharacterDetected(applyDetectedCharacter);
-    window.api.getCharacterId().then(applyDetectedCharacter);
-
-    // ── Folder selection ────────────────────────────────────
-    btnFolder.addEventListener('click', async () => {
-      const folder = await window.api.selectFolder();
-      if (folder) {
-        selectedFolder = folder;
-        outputDirInput.value = folder;
-        localStorage.setItem('outputDir', folder);
-      }
-    });
-
-    if (localStorage.getItem('outputDir')) {
-      selectedFolder = localStorage.getItem('outputDir');
-      outputDirInput.value = selectedFolder;
-    }
-
-    btnOpenFolder.addEventListener('click', async () => {
-      const dir = selectedFolder || outputDirInput.value;
-      if (!dir) return;
-      const err = await window.api.openFolder(dir);
-      if (err) addLog(err, 'skip');
-    });
-
-    // ── Download ────────────────────────────────────────────
-    let forceRefreshNext = false;
-    const stats = { downloaded: 0, failed: 0, skipped: 0, exists: 0, total: 0 };
-
-    function updateStats() {
-      document.getElementById('statDownloaded').textContent = stats.downloaded;
-      document.getElementById('statFailed').textContent = stats.failed;
-      document.getElementById('statSkipped').textContent = stats.skipped;
-      document.getElementById('statExists').textContent = stats.exists;
-      document.getElementById('statTotal').textContent = stats.total;
-    }
-
-    function addLog(msg, cls = '') {
-      const line = document.createElement('div');
-      line.className = 'log-line ' + cls;
-      line.textContent = msg;
-      logArea.appendChild(line);
-      logArea.scrollTop = logArea.scrollHeight;
-    }
-
-    function setProgress(current, total) {
-      if (total <= 0) return;
-      const pct = Math.round((current / total) * 100);
-      progressBarFill.style.width = pct + '%';
-    }
-
-    btnRefreshList.addEventListener('click', () => {
-      forceRefreshNext = true;
-      addLog('Next run will fetch a fresh animation list.', 'info');
-      btnRefreshList.textContent = '✓ List will be refreshed';
-    });
-
-    // Single place that toggles buttons for running / idle state.
-    // Stop only requests abort — the UI is restored when the job promise resolves,
-    // so a new run can never start while the old loop is still finishing.
-    function setRunningUI(running) {
-      isDownloading = running;
-      btnDownload.classList.toggle('hidden', running);
-      btnRefreshList.classList.toggle('hidden', running);
-      btnDownloadGifs.classList.toggle('hidden', running || !currentToken);
-      btnStop.classList.toggle('hidden', !running);
-      btnStop.disabled = false;
-      btnStop.textContent = 'Stop';
-      btnDownload.disabled = !currentToken;
-      btnRefreshList.disabled = !currentToken;
-      characterIdInput.disabled = running;
-      btnFolder.disabled = running;
-      if (running) {
-        progressBarBg.classList.remove('hidden');
-        statsGrid.classList.remove('hidden');
-        btnOpenFolder.classList.remove('hidden');
-        progressBarFill.style.width = '0%';
-      }
-    }
-
-    function resetStats() {
-      stats.downloaded = 0; stats.failed = 0; stats.skipped = 0; stats.exists = 0; stats.total = 0;
-      updateStats();
-    }
-
-    function readCharacterId() {
-      if (!validateCharacterInput()) {
-        addLog('Character ID is not a valid UUID — fix it or leave it empty for auto-detection.', 'err');
-        return null;
-      }
-      return characterIdInput.value.trim();
-    }
-
-    btnDownloadGifs.addEventListener('click', async () => {
-      if (!currentToken) { addLog('No token — please log in to Mixamo!', 'err'); return; }
-      const characterId = readCharacterId();
-      if (characterId === null) return;
-
-      logArea.innerHTML = '';
-      resetStats();
-      setRunningUI(true);
-
-      const outputDir = selectedFolder || outputDirInput.value;
-      addLog('Downloading / fixing GIFs...', 'info');
-      addLog('Packs: fetching individual thumbnails per animation', 'info');
-      statusDot.className = 'dot working';
-      statusText.textContent = 'GIFs...';
-
-      const rigBones = getRigBones();
-      const result = await window.api.downloadGifs({ token: currentToken, characterId, outputDir, rigBones });
-
-      setRunningUI(false);
-      statusDot.className = 'dot ok';
-
-      if (result.ok) {
-        const s = result.stats;
-        addLog(`=== GIFs ${result.aborted ? 'stopped' : 'done'} === Downloaded: ${s.downloaded}, Skipped: ${s.skipped}, Errors: ${s.failed}`, 'ok');
-        statusText.textContent = result.aborted ? 'Stopped' : 'GIFs done!';
-      } else {
-        addLog(`Error: ${result.error}`, 'err');
-        statusText.textContent = 'Error!';
-      }
-    });
-
-    btnDownload.addEventListener('click', async () => {
-      if (!currentToken) { addLog('No token — please log in to Mixamo!', 'err'); return; }
-      const characterId = readCharacterId();
-      if (characterId === null) return;
-
-      logArea.innerHTML = '';
-      resetStats();
-      setRunningUI(true);
-
-      const outputDir = selectedFolder || outputDirInput.value;
-      const rigBones = getRigBones();
-
-      addLog('Starting download...', 'info');
-      addLog(`Character: ${characterId || '(auto — primary character)'}`, 'info');
-      addLog(`Folder: ${outputDir}`, 'info');
-      addLog(`Rig: ${rigBonesInput.options[rigBonesInput.selectedIndex]?.text || rigBones + ' bones'}`, 'info');
-
-      statusDot.className = 'dot working';
-      statusText.textContent = 'Downloading...';
-
-      const result = await window.api.startDownload({
-        token: currentToken,
-        characterId,
-        outputDir,
-        forceRefresh: forceRefreshNext,
-        rigBones
-      });
-      forceRefreshNext = false;
-      btnRefreshList.textContent = '↻ Refresh animation list';
-
-      setRunningUI(false);
-      statusDot.className = 'dot ok';
-
-      if (result.ok) {
-        const s = result.stats;
-        addLog(`=== ${result.aborted ? 'STOPPED' : 'DONE'} === Downloaded: ${s.downloaded}, Already existed: ${s.exists}, Errors: ${s.failed}`, 'ok');
-        statusText.textContent = result.aborted ? 'Stopped' : 'Done!';
-      } else {
-        addLog('Error: ' + result.error, 'err');
-        statusDot.className = 'dot';
-        statusText.textContent = 'Error';
-      }
-    });
-
-    btnStop.addEventListener('click', async () => {
-      btnStop.disabled = true;
-      btnStop.textContent = 'Stopping…';
-      statusText.textContent = 'Stopping...';
-      addLog('Stop requested — finishing current item...', 'skip');
-      await window.api.stopDownload();
-    });
-
-    // ── Progress from main process ──────────────────────────
-    window.api.onProgress((data) => {
-      switch (data.type) {
-        case 'gif-progress': {
-          const pct = data.total > 0 ? (data.done / data.total * 100) : 0;
-          progressBarFill.style.width = pct.toFixed(1) + '%';
-          stats.downloaded = data.downloaded;
-          stats.failed = data.failed;
-          stats.exists = data.skipped;
-          stats.total = data.total;
-          updateStats();
-          break;
-        }
-
-        case 'character':
-          applyDetectedCharacter(data.characterId);
-          break;
-
-        case 'log':
-          addLog(data.message, 'info');
-          break;
-
-        case 'list':
-          stats.total = data.count;
-          updateStats();
-          addLog(`Page ${data.page}/${data.totalPages} — found ${data.count} animations`, 'info');
-          break;
-
-        case 'exporting':
-          setProgress(data.index, data.total);
-          addLog(`[${data.index}/${data.total}] Exporting: ${data.name}...`);
-          break;
-
-        case 'downloading':
-          addLog(`[${data.index}/${data.total}] Downloading: ${data.name}...`);
-          break;
-
-        case 'done': {
-          const mb = (data.bytes / 1024 / 1024).toFixed(2);
-          stats.downloaded++;
-          updateStats();
-          setProgress(data.index, data.total);
-          addLog(`[${data.index}/${data.total}] OK: ${data.name} (${mb} MB)`, 'ok');
-          break;
-        }
-
-        case 'exists':
-          stats.exists++;
-          updateStats();
-          setProgress(data.index, data.total);
-          addLog(`[${data.index}/${data.total}] Already exists: ${data.name}`, 'skip');
-          break;
-
-        case 'skip':
-          stats.skipped++;
-          updateStats();
-          setProgress(data.index, data.total);
-          addLog(`[${data.index}/${data.total}] Pack (skipping): ${data.name}`, 'skip');
-          break;
-
-        case 'error':
-          stats.failed++;
-          updateStats();
-          setProgress(data.index, data.total);
-          addLog(`[${data.index}/${data.total}] ERROR: ${data.name} — ${data.error}`, 'err');
-          break;
-
-        case 'statsUpdate':
-          stats.downloaded = data.stats.downloaded;
-          stats.exists = data.stats.exists;
-          stats.failed = data.stats.failed;
-          updateStats();
-          break;
-
-        case 'aborted':
-          addLog('Download aborted.', 'skip');
-          break;
-      }
-    });
-  </script>
+  <dialog id="about" aria-labelledby="aboutTitle">
+    <form method="dialog"><button class="dismiss" aria-label="Close dialog">×</button></form>
+    <p class="eyebrow">ABOUT &amp; UPDATES</p>
+    <h1 id="aboutTitle">Mixamo Downloader</h1>
+    <p id="buildVersion"></p>
+    <section>
+      <h2 id="updateTitle">Software updates</h2>
+      <p id="updateDetail" role="status" aria-live="polite"></p>
+      <progress id="updateProgress" max="100" hidden aria-label="Update download"></progress>
+      <button class="btn btn-primary" id="updateAction">Check for updates</button>
+    </section>
+    <footer><span>UnderFusion · MIT license</span><button id="releases">GitHub releases ↗</button></footer>
+  </dialog>
+  <script src="renderer.js" defer></script>
+  <script src="about.js" defer></script>
 </body>
 </html>
