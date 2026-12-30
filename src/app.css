@@ -237,8 +237,8 @@ webview {
 .log-area {
   flex: 1;
   min-height: 100px;
-  max-height: 250px;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   background: #0d1117;
   border-radius: 4px;
   padding: 8px;
@@ -336,11 +336,13 @@ webview {
     max-height: 160px;
   }
 }
-@media (max-height: 620px) {
-  .log-area {
-    min-height: 64px;
-    max-height: 130px;
-  }
+@media (max-height: 720px) {
+  .log-area { min-height: 36px; }
   .panel-section { padding: 10px 12px; }
   .field-row { margin-bottom: 8px; }
+}
+@media (max-height: 620px) {
+  .panel-section { padding-block: 7px; }
+  .panel-title, .field-row { margin-bottom: 6px; }
+  .btn:not(.btn-sm) { padding-block: 8px; }
 }
