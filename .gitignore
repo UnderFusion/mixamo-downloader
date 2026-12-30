@@ -11,3 +11,10 @@ LIBRARY_README.md
 download.log
 pack-debug.json
 *.log
+
+# Build products and isolated test scratch
+dist/
+.claude-gui-temp/
+*.part
+animation-library-*.json
+animation-library-*.csv

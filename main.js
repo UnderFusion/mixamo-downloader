@@ -1,26 +1,29 @@
 const { app, BrowserWindow, ipcMain, dialog, session, shell } = require('electron');
 const path = require('path');
-const fs = require('fs');
-const { downloadAll, downloadAllGifs } = require('./src/downloader.js');
+const fs = require('node:fs/promises');
+const { pathToFileURL } = require('node:url');
+const { createJobs } = require('./src/jobs');
+const { createUpdates, RELEASES_URL } = require('./src/updates');
+const page = path.join(__dirname, 'src', 'app.html');
+const jobs = createJobs(data => send('download-progress', data));
 
 let mainWindow;
-let abortController = null;
-let running = false;
+let updates;
+let closeAfterJob = false;
 
 // Hosts allowed inside the app (Mixamo + Adobe login incl. social sign-in providers).
-// Everything else opens in the system browser.
+// Deny unknown navigation and new windows.
 const ALLOWED_HOSTS = /(^|\.)(mixamo\.com|adobe\.com|adobelogin\.com|adobe\.io|behance\.net|google\.com|googleusercontent\.com|apple\.com|facebook\.com|live\.com|microsoftonline\.com|microsoft\.com)$/i;
 function isAllowedUrl(url) {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' && ALLOWED_HOSTS.test(u.hostname);
+    return u.protocol === 'https:' && !u.username && !u.password && !u.port && ALLOWED_HOSTS.test(u.hostname);
   } catch { return false; }
 }
 
-// Default output folder lives next to the app (same as the "Animations" placeholder in the UI)
 function resolveOutputDir(dir) {
   const d = (dir || '').trim() || 'Animations';
-  return path.isAbsolute(d) ? d : path.join(__dirname, d);
+  return path.resolve(app.isPackaged ? app.getPath('documents') : __dirname, d);
 }
 
 function send(channel, data) {
@@ -41,6 +44,8 @@ let lastCharacterId = null;
 
 function watchCharacterRequests() {
   const ses = session.fromPartition('persist:mixamo');
+  ses.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
+  ses.setPermissionCheckHandler(() => false);
   ses.webRequest.onCompleted({ urls: ['https://www.mixamo.com/api/*'] }, (details) => {
     if (details.statusCode < 200 || details.statusCode >= 300) return;
     for (const re of CHAR_PATTERNS) {
@@ -54,44 +59,91 @@ function watchCharacterRequests() {
   });
 }
 
-app.whenReady().then(() => {
+async function launch() {
+  const installed = app.isPackaged && process.platform === 'win32';
+  updates = createUpdates({
+    version: app.getVersion(), updater: installed ? require('electron-updater').autoUpdater : null,
+    busy: jobs.busy, notify: state => send('update-state', state),
+  });
+  watchCharacterRequests();
   mainWindow = new BrowserWindow({
     width: 1300,
     height: 900,
+    minWidth: 820,
+    minHeight: 610,
+    autoHideMenuBar: true,
+    backgroundColor: '#0d1117',
     title: 'Mixamo Downloader',
     webPreferences: {
       preload: path.join(__dirname, 'src', 'preload.js'),
       webviewTag: true,
       nodeIntegration: false,
+      sandbox: true,
       contextIsolation: true,
     }
   });
 
-  mainWindow.loadFile(path.join(__dirname, 'src', 'app.html'));
-  watchCharacterRequests();
-
-  mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedUrl(url)) return { action: 'allow' };
-    if (/^https?:/i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
+  const contents = mainWindow.webContents;
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  contents.on('will-navigate', event => event.preventDefault());
+  contents.on('will-attach-webview', (event, prefs, params) => {
+    if (params.partition !== 'persist:mixamo' || params.src !== 'https://www.mixamo.com/') {
+      event.preventDefault();
+      return;
+    }
+    delete prefs.preload;
+    Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, webSecurity: true });
   });
-});
+  mainWindow.on('close', event => {
+    if (!jobs.busy()) return;
+    event.preventDefault();
+    closeAfterJob = true;
+    jobs.stop();
+  });
+  await mainWindow.loadFile(page);
+  if (installed) setTimeout(updates.check, 8000).unref();
+}
 
-// Harden the embedded <webview>: popups only for Mixamo/Adobe (login), the rest goes to the system browser
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => {
+    if (mainWindow?.isMinimized()) mainWindow.restore();
+    mainWindow?.focus();
+  });
+  app.whenReady().then(launch).catch(error => {
+    dialog.showErrorBox('Unable to start Mixamo Downloader', error.message);
+    app.quit();
+  });
+}
+
+// Keep login popups and their descendants in the isolated guest session.
 app.on('web-contents-created', (_e, contents) => {
-  if (contents.getType() !== 'webview') return;
-  contents.setWindowOpenHandler(({ url }) => {
-    if (isAllowedUrl(url)) return { action: 'allow' };
-    if (/^https?:/i.test(url)) shell.openExternal(url);
-    return { action: 'deny' };
+  if (contents.session !== session.fromPartition('persist:mixamo')) return;
+  const block = (event, url) => { if (!isAllowedUrl(url)) event.preventDefault(); };
+  contents.on('will-navigate', block);
+  contents.on('will-redirect', (event, url, _inPlace, mainFrame) => {
+    if (mainFrame) block(event, url);
   });
+  contents.setWindowOpenHandler(({ url }) => isAllowedUrl(url)
+    ? { action: 'allow', overrideBrowserWindowOptions: {
+        webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false },
+      } }
+    : { action: 'deny' });
 });
 
 app.on('window-all-closed', () => app.quit());
 
 // ── IPC Handlers ────────────────────────────────────────────────────
 
-ipcMain.handle('select-folder', async () => {
+function handle(channel, action) {
+  ipcMain.handle(channel, (event, ...args) => {
+    if (event.sender !== mainWindow.webContents || event.senderFrame !== mainWindow.webContents.mainFrame ||
+        event.senderFrame.url !== pathToFileURL(page).href) throw new Error('Untrusted app frame.');
+    return action(...args);
+  });
+}
+
+handle('select-folder', async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: 'Select animations folder',
     properties: ['openDirectory', 'createDirectory'],
@@ -100,42 +152,44 @@ ipcMain.handle('select-folder', async () => {
   return result.canceled ? null : (result.filePaths[0] || null);
 });
 
-ipcMain.handle('get-character-id', () => lastCharacterId);
+handle('get-character-id', () => lastCharacterId);
 
 // Shared runner: only one download/GIF job at a time
-async function runJob(fn, opts) {
-  if (running) return { ok: false, error: 'A download is already running.' };
-  running = true;
-  abortController = new AbortController();
+async function runJob(gifs, opts) {
+  if (updates.get().phase === 'installing') return { ok: false, error: 'Installing an update.' };
+  if (typeof opts?.token !== 'string' || !opts.token.trim()) return { ok: false, error: 'Sign in to Mixamo first.' };
   try {
-    const stats = await fn({
+    return await jobs.start(gifs, {
       bearer: opts.token,
       characterId: opts.characterId,
       outputDir: resolveOutputDir(opts.outputDir),
       forceRefresh: !!opts.forceRefresh,
-      rigBones: parseInt(opts.rigBones, 10) || 65,
-      abortSignal: abortController.signal,
-      onProgress: (data) => send('download-progress', data),
+      rigBones: opts.rigBones,
+      dataDir: app.isPackaged ? app.getPath('userData') : __dirname,
     });
-    return { ok: true, stats, aborted: abortController.signal.aborted };
   } catch (err) {
     return { ok: false, error: err.message };
   } finally {
-    running = false;
-    abortController = null;
+    if (closeAfterJob && !jobs.busy()) mainWindow.close();
   }
 }
 
-ipcMain.handle('start-download', (_e, opts) => runJob(downloadAll, opts || {}));
-ipcMain.handle('download-gifs', (_e, opts) => runJob(downloadAllGifs, opts || {}));
+handle('start-download', opts => runJob(false, opts));
+handle('download-gifs', opts => runJob(true, opts));
 
-ipcMain.handle('stop-download', () => {
-  if (abortController) abortController.abort();
+handle('stop-download', () => {
+  jobs.stop();
   return true;
 });
 
-ipcMain.handle('open-folder', async (_e, folderPath) => {
+handle('open-folder', async folderPath => {
   const absPath = resolveOutputDir(folderPath);
-  if (!fs.existsSync(absPath)) return 'Folder does not exist yet.';
+  if (!(await fs.stat(absPath).catch(() => null))?.isDirectory()) return 'Folder does not exist yet.';
   return shell.openPath(absPath);
 });
+
+handle('update-state', () => updates.get());
+handle('check-updates', () => updates.check());
+handle('download-update', () => updates.download());
+handle('install-update', () => updates.install());
+handle('open-releases', () => shell.openExternal(RELEASES_URL));

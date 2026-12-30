@@ -1,13 +1,56 @@
 {
   "name": "mixamo-downloader",
-  "version": "1.1.0",
-  "description": "Mixamo batch animation downloader with embedded browser",
+  "version": "1.2.0",
+  "description": "Batch download Mixamo animations and GIF previews",
+  "author": "UnderFusion",
+  "license": "MIT",
+  "repository": "github:UnderFusion/mixamo-downloader",
   "main": "main.js",
+  "engines": {
+    "node": ">=22.12.0"
+  },
   "scripts": {
     "start": "electron .",
-    "install-app": "npm install"
+    "test": "node --test test/*.test.js",
+    "pack": "electron-builder --dir --win --x64 --publish never",
+    "dist": "electron-builder --win nsis --x64 --publish never"
   },
   "dependencies": {
-    "electron": "^33.0.0"
+    "electron-updater": "6.8.11",
+    "semver": "7.8.6"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "com.underfusion.mixamodownloader",
+    "productName": "Mixamo Downloader",
+    "files": [
+      "main.js",
+      "src/*.js",
+      "src/app.html",
+      "src/app.css",
+      "LICENSE"
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "artifactName": "Mixamo-Downloader-Setup-${version}.${ext}"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "UnderFusion",
+      "repo": "mixamo-downloader"
+    }
+  },
+  "overrides": {
+    "semver@7": "7.8.6",
+    "minimatch@>=9": "11.0.31",
+    "tar@7": "8.2.3"
   }
 }
